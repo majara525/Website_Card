@@ -1433,6 +1433,36 @@
     openExtraModal(legalModal,$('closeLegalBtn'));
   }
   function isSafeUrl(url) { try {return /^https?:$/.test(new URL(url).protocol);} catch {return false;} }
+  function appendBotTextWithLinks(target, text) {
+    const reply = String(text);
+    const matches = [
+      ...reply.matchAll(/https?:\/\/[^\s<>"'«»()]+/g),
+      ...reply.matchAll(/\b(?:[a-z0-9-]+\.)*almahad-alali\.com(?:\/[^\s<>"'«»()]*)?/gi)
+    ].sort((first, second) => first.index - second.index);
+    let offset = 0;
+
+    for (const match of matches) {
+      if (match.index < offset) continue;
+      const written = match[0];
+      const address = written.replace(/[.,،؛:!?؟]+$/, '');
+      const url = /^https?:\/\//.test(address) ? address : 'https://' + address;
+      target.append(document.createTextNode(reply.slice(offset, match.index)));
+      if (isSafeUrl(url)) {
+        const link = document.createElement('a');
+        link.textContent = address;
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        target.append(link);
+        if (address !== written) target.append(document.createTextNode(written.slice(address.length)));
+      } else {
+        target.append(document.createTextNode(written));
+      }
+      offset = match.index + written.length;
+    }
+
+    target.append(document.createTextNode(reply.slice(offset)));
+  }
   function appendTextWithLinks(target, text) {
     const parts = String(text).split(/(https?:\/\/[^\s<>]+)/g);
     for (const piece of parts) {
@@ -1454,6 +1484,7 @@
     const bubble=document.createElement('div'); bubble.className='bubble';
     if(options.error)bubble.classList.add('error-bubble');
     if(options.plainText)bubble.textContent=text;
+    else if(sender==='bot')appendBotTextWithLinks(bubble,text);
     else appendTextWithLinks(bubble,text);
     if(options.time && (sender==='user'||sender==='agent')){
       const time=document.createElement('small');
@@ -1561,15 +1592,21 @@
   function addButtonContent(button,label,target) {
     const content=document.createElement('span');
     content.className='menu-btn-content';
-    const network=['facebook','instagram','tiktok','youtube','website'].includes(target)
-      ? socialLinks.find(item=>item.icon.toLowerCase()===target+'.png')
-      : null;
+    const contact=target==='phone'||target==='email';
+    let network;
+    if(contact){
+      const scheme=target==='phone'?'tel:':'mailto:';
+      network=socialLinks.find(item=>item.href.startsWith(scheme));
+    }else if(['facebook','instagram','tiktok','youtube','website'].includes(target)){
+      network=socialLinks.find(item=>item.icon.toLowerCase()===target+'.png');
+    }
     if(network){
       const logo=document.createElement('img');
       logo.src='../Icons/'+network.icon;
       logo.alt='';
       logo.width=17;
       logo.height=17;
+      if(contact)logo.style.borderRadius='7px';
       content.append(logo);
     }else{
       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -2594,6 +2631,10 @@
   const HUDA_PAGE_TARGET=/^(branches|branch_(nazareth|shefaram|ummfahm|daliyat|other)|courses|course_[a-z_]+|degrees|degree_[a-z_]+|college|college_about|social_links|guidance|open_form|registration|support|support_(secretary|consultant|it|report)|contact_human|secretary)$/;
   function openHudaSuggestion(item,label){
     if(item&&typeof item==='object'){
+      if(typeof item.url==='string'&&(/^tel:\+?[0-9]{6,15}$/.test(item.url)||/^mailto:[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(item.url))){
+        window.location.href=item.url;
+        return;
+      }
       if(typeof item.url==='string'&&isSafeUrl(item.url)){window.open(item.url,'_blank','noopener,noreferrer');return;}
       if(typeof item.action==='string'&&HUDA_PAGE_TARGET.test(item.action)){handleMenu(item.action,label);return;}
     }
